@@ -155,8 +155,10 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            Mascota {
+            Clawd {
                 alto: 22
+                // El GIF ya está en las filas de sesión: en la cabecera basta el pixel art.
+                gif: false
                 activo: root.sesiones.some(s => s.estado === "busy")
                 color: root.naranja
             }
@@ -226,10 +228,11 @@ Item {
                         id: tabFila
                         anchors.centerIn: parent
                         spacing: 6
-                        Mascota {
+                        Clawd {
                             visible: tab.esSes && (root.trabajando > 0 || root.permisos > 0)
                             alerta: root.permisos > 0
                             alto: 18
+                            gif: false
                             activo: true
                             color: tab.sel ? "white" : root.naranja
                             anchors.verticalCenter: parent.verticalCenter
@@ -399,7 +402,7 @@ Item {
                             anchors.rightMargin: 10
                             spacing: 10
 
-                            Mascota {
+                            Clawd {
                             alto: 27
                                 anchors.verticalCenter: parent.verticalCenter
                                 activo: fila.ocupada

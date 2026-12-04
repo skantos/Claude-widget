@@ -11,7 +11,7 @@ Item {
     // Sólo una instancia debe avisar, si no llegan notificaciones duplicadas.
     property bool notificar: false
     property var _previos: ({})
-    readonly property string icono: Qt.resolvedUrl("mascota.png").toString().replace("file://", "")
+    readonly property string icono: Qt.resolvedUrl("clawd.png").toString().replace("file://", "")
 
     function avisar(nuevas) {
         const previos = _previos;

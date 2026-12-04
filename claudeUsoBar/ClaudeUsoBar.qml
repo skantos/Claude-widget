@@ -24,7 +24,7 @@ PluginComponent {
     horizontalBarPill: Component {
         Row {
             spacing: Theme.spacingXS
-            Mascota {
+            Clawd {
                 alto: 18
                 activo: fuente.trabajando > 0
                 alerta: fuente.permisos > 0
@@ -50,7 +50,7 @@ PluginComponent {
     verticalBarPill: Component {
         Column {
             spacing: 2
-            Mascota {
+            Clawd {
                 alto: 18
                 activo: fuente.trabajando > 0
                 color: fuente.trabajando > 0 ? "#D97757" : root.colorAviso

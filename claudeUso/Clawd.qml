@@ -1,7 +1,7 @@
 import QtQuick
 
-// Mascota pixel art (12×8): un monitor con patas. Trabajando salta y mueve los brazos;
-// en espera queda quieto y parpadea. Esperando permiso: ámbar, saltando y con "!".
+// Clawd: trabajando muestra el GIF con laptop; en espera, pixel art (12×8) quieto que parpadea.
+// El GIF no se puede teñir, así que donde Clawd va recoloreado (p. ej. pestaña activa) se usa gif: false.
 Item {
     id: root
 
@@ -9,32 +9,43 @@ Item {
     property color color: "#D97757"
     property color ojos: "#141414"
     property real alto: 20
+    property bool gif: true
+    // Variante: Clawd leyendo en un sofá (misma proporción que el GIF de la laptop).
+    // Esperando un permiso: ámbar, saltando y con "!" — no hay GIF para este estado.
     property bool alerta: false
     readonly property color tinte: alerta ? "#E8B04A" : color
-    implicitWidth: Math.round(alto * 1.33)
+    readonly property bool animado: activo && gif && !alerta
+    // El GIF incluye la laptop a su lado: es casi el doble de ancho.
+    implicitWidth: animado ? Math.round(alto * 114 / 74) : Math.round(alto * 1.33)
     implicitHeight: alto
+    Behavior on implicitWidth { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+    AnimatedImage {
+        anchors.fill: parent
+        visible: root.animado
+        // En pestañas ocultas el GIF seguiría decodificando y forzando repintados.
+        playing: root.animado && root.visible
+        source: Qt.resolvedUrl("clawd-trabajando.gif")
+        fillMode: Image.PreserveAspectFit
+        smooth: false
+    }
 
     property int cuadro: 0
     property bool parpadeo: false
 
-    // # cuerpo · S pantalla · O ojos · M boca · B brazos
     readonly property var cuerpo: [
-        ".....##.....",
         "..########..",
-        ".#SSSSSSSS#.",
-        "B#SOSSSSOS#B",
-        "B#SSSMMSSS#B",
-        ".##########.",
-        "...#....#...",
-        "..##....##.."
-    ]
-    readonly property var patasAlt: [
-        "....#..#....",
-        "...##..##..."
+        "..#O####O#..",
+        "BB########BB",
+        "BB########BB",
+        "..########..",
+        "..########..",
+        "..#.#..#.#..",
+        "..#.#..#.#.."
     ]
 
     Timer {
-        running: root.activo || root.alerta
+        running: ((root.activo && !root.gif) || root.alerta) && root.visible
         repeat: true
         onTriggered: root.cuadro = (root.cuadro + 1) % 4
         interval: root.alerta ? 120 : 160
@@ -42,7 +53,7 @@ Item {
 
     Timer {
         interval: 3200
-        running: !root.activo
+        running: !root.activo && root.visible
         repeat: true
         onTriggered: {
             root.parpadeo = true;
@@ -64,6 +75,7 @@ Item {
     Canvas {
         id: lienzo
         anchors.fill: parent
+        visible: !root.animado
         opacity: root.activo || root.alerta ? 1 : 0.8
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
@@ -77,23 +89,23 @@ Item {
             const salto = moviendo && (root.cuadro % 2 === 1) ? 0 : u;
             const oy = Math.floor((height - 9 * u) / 2) + salto;
             const brazosArriba = root.alerta || (moviendo && root.cuadro >= 2);
-            const filas = moviendo && (root.cuadro === 1 || root.cuadro === 2)
-                ? root.cuerpo.slice(0, 6).concat(root.patasAlt) : root.cuerpo;
+            const patasAlt = moviendo && (root.cuadro === 1 || root.cuadro === 2);
             for (let f = 0; f < 8; f++) {
                 for (let c = 0; c < 12; c++) {
-                    let ch = filas[f][c];
-                    if (ch === "B" && brazosArriba)
-                        continue;
-                    if (brazosArriba && (c === 0 || c === 11) && (f === 1 || f === 2))
+                    let ch = root.cuerpo[f][c];
+                    if (ch === "B") {
+                        if (brazosArriba) continue;
+                    } else if (brazosArriba && (c < 2 || c > 9) && (f === 1 || f === 2)) {
                         ch = "B";
-                    if (ch === ".")
-                        continue;
-                    if (ch === "S")
-                        ctx.fillStyle = root.ojos;
-                    else if (ch === "O")
-                        ctx.fillStyle = root.parpadeo ? root.ojos : root.tinte;
-                    else
+                    }
+                    if (patasAlt && f >= 6)
+                        ch = "..#.#..#.#..".charAt(c) === "#" ? (f === 7 && (c === 4 || c === 9) ? "." : "#") : ".";
+                    if (ch === ".") continue;
+                    if (ch === "O") {
+                        ctx.fillStyle = root.parpadeo ? root.color : root.ojos;
+                    } else {
                         ctx.fillStyle = root.tinte;
+                    }
                     ctx.fillRect(ox + c * u, oy + f * u, u, u);
                 }
             }
