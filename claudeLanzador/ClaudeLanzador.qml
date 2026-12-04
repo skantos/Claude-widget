@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import "../claudeUso/I18n.js" as I18n
 import Quickshell.Io
 
 Item {
@@ -37,9 +38,9 @@ Item {
         const orden = elegido ? [elegido, ...d.proyectos.filter(p => p !== elegido)] : d.proyectos;
         for (const p of orden) {
             items.push({
-                name: (prompt ? "Claude en " + p.nombre + ": " + prompt : "Nuevo chat en " + p.nombre),
+                name: prompt ? I18n.t("Claude en %1: %2", p.nombre, prompt) : I18n.t("Nuevo chat en %1", p.nombre),
                 icon: "material:add_comment",
-                comment: p.ruta + (p.cambios ? "  ·  ±" + p.cambios + " sin commitear" : ""),
+                comment: p.ruta + (p.cambios ? "  ·  ±" + I18n.t("%1 sin commitear", p.cambios) : ""),
                 action: "nuevo",
                 ruta: p.ruta,
                 prompt: prompt,
@@ -52,7 +53,7 @@ Item {
             if (filtro && !h.titulo.toLowerCase().includes(filtro) && !h.proyecto.toLowerCase().includes(primera))
                 continue;
             items.push({
-                name: "Continuar: " + h.titulo,
+                name: I18n.t("Continuar: %1", h.titulo),
                 icon: "material:history",
                 comment: h.proyecto,
                 action: "retomar",

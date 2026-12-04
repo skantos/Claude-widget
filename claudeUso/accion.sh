@@ -36,7 +36,10 @@ lanzar() {
         gnome-terminal) exec gnome-terminal --working-directory="$PWD" -- "${cmd[@]}" ;;
         konsole)        exec konsole --workdir "$PWD" -e "${cmd[@]}" ;;
         xterm)          exec xterm -e "${cmd[@]}" ;;
-        *)              notify-send -a Claude "No encontré una terminal" "Define CLAUDE_USO_TERMINAL" ;;
+        *)  case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in
+                es*) notify-send -a Claude "No encontré una terminal" "Define CLAUDE_USO_TERMINAL" ;;
+                *)   notify-send -a Claude "No terminal found" "Set CLAUDE_USO_TERMINAL" ;;
+            esac ;;
     esac
 }
 

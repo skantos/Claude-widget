@@ -80,7 +80,9 @@ PluginComponent {
             onQuitarSkill: nombre => fuente.quitarSkill(nombre)
             onOlvidarSkillsRes: fuente.olvidarSkillsRes()
             modelo: fuente.modelo
-            onFijarModelo: (m, e, r) => fuente.fijarModelo(m, e, r)
+            onFijarModelo: pares => fuente.fijarModelo(pares)
+            onGuardarPerfil: fuente.guardarPerfil()
+            onQuitarPerfil: nombre => fuente.quitarPerfil(nombre)
             onRefrescar: fuente.refrescar()
             onAbrir: s => {
                 root.closePopout();

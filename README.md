@@ -72,11 +72,30 @@ environment { CLAUDE_USO_TERMINAL "kitty"; }
 env = CLAUDE_USO_TERMINAL,kitty
 ```
 
+## Waybar
+
+Sin DankMaterialShell también puedes ver el uso en Waybar (incluye las alertas al 80/95 %):
+
+```jsonc
+"custom/claude": {
+    "exec": "python3 -I ~/Claude-widget/claudeUso/claude-uso.py --waybar",
+    "return-type": "json",
+    "interval": 120
+}
+```
+
+Clases CSS: `ok`, `alto` (≥70 %), `critico` (≥90 %).
+
+## Idioma
+
+La interfaz sigue el locale (`LANG`): español si empieza con `es`, inglés en otro caso.
+
 ## Hoja de ruta
 
 - [ ] Versión para Windows
-- [ ] Otras barras de Linux (Waybar, KDE, GNOME)
-- [ ] Interfaz en inglés
+- [x] Waybar
+- [ ] KDE, GNOME
+- [x] Interfaz en inglés
 
 ¿Probaste en otro compositor o terminal? Abre un issue o un PR.
 

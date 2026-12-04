@@ -7,6 +7,9 @@
 """
 import io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request, urllib.error
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from idioma import t  # noqa: E402  (python -I no agrega la carpeta del script al path)
+
 CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
 SKILLS = f"{CLAUDE}/skills"
 MAX_BYTES = 50 * 1024 * 1024
@@ -59,7 +62,7 @@ def leer_link(texto):
     m = re.match(r"^([\w.-]+)/([\w.-]+)$", texto)
     if m:
         return m.group(1), m.group(2), "HEAD", ""
-    raise ValueError("No parece un link de GitHub")
+    raise ValueError(t("No parece un link de GitHub"))
 
 
 def portapapeles():
@@ -70,7 +73,7 @@ def portapapeles():
             continue
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip().splitlines()[0]
-    raise ValueError("El portapapeles está vacío")
+    raise ValueError(t("El portapapeles está vacío"))
 
 
 def descargar(dueno, repo, ref, destino):
@@ -80,9 +83,9 @@ def descargar(dueno, repo, ref, destino):
         with urllib.request.urlopen(req, timeout=30) as r:
             datos = r.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as e:
-        raise ValueError("Repo o rama no encontrados (¿es privado?)" if e.code == 404 else f"GitHub respondió {e.code}")
+        raise ValueError(t("Repo o rama no encontrados (¿es privado?)") if e.code == 404 else t("GitHub respondió {code}", code=e.code))
     if len(datos) > MAX_BYTES:
-        raise ValueError("El repo pesa más de 50 MB")
+        raise ValueError(t("El repo pesa más de 50 MB"))
     with tarfile.open(fileobj=io.BytesIO(datos), mode="r:gz") as tar:
         try:
             tar.extractall(destino, filter="data")
@@ -90,7 +93,7 @@ def descargar(dueno, repo, ref, destino):
             # Python sin filtros de tarfile: rechazar rutas que escapen y enlaces.
             for m in tar.getmembers():
                 if m.issym() or m.islnk() or m.name.startswith("/") or ".." in m.name.split("/"):
-                    raise ValueError("El repo trae rutas no seguras")
+                    raise ValueError(t("El repo trae rutas no seguras"))
             tar.extractall(destino)
     # codeload envuelve todo en una carpeta <repo>-<ref>/.
     raiz = [d for d in os.listdir(destino) if os.path.isdir(os.path.join(destino, d))]
@@ -111,7 +114,7 @@ def nombre_de(carpeta):
     nombre = frontmatter(f"{carpeta}/SKILL.md").get("name") or os.path.basename(carpeta.rstrip("/"))
     nombre = re.sub(r"[^\w.-]", "-", nombre).strip(".-")
     if not nombre:
-        raise ValueError("La skill no tiene un nombre válido")
+        raise ValueError(t("La skill no tiene un nombre válido"))
     return nombre
 
 
@@ -123,10 +126,10 @@ def instalar(link, elegida=None):
         raiz = descargar(dueno, repo, ref, tmp)
         base = os.path.realpath(os.path.join(raiz, elegida or ruta))
         if not base.startswith(os.path.realpath(raiz)) or not os.path.isdir(base):
-            raise ValueError(f"No existe la carpeta {elegida or ruta} en el repo")
+            raise ValueError(t("No existe la carpeta {ruta} en el repo", ruta=elegida or ruta))
         encontradas = buscar_skills(base)
         if not encontradas:
-            raise ValueError("No encontré ningún SKILL.md en ese link")
+            raise ValueError(t("No encontré ningún SKILL.md en ese link"))
         if len(encontradas) > 1:
             # Repos tipo colección: que el usuario elija en vez de instalar decenas de golpe.
             return {"ok": True, "link": link, "candidatos": [
@@ -155,10 +158,10 @@ def borrar(ruta):
 
 def quitar(nombre):
     if not re.fullmatch(r"[\w.-]+", nombre) or nombre in (".", ".."):
-        raise ValueError("Nombre inválido")
+        raise ValueError(t("Nombre inválido"))
     destino = f"{SKILLS}/{nombre}"
     if not os.path.isfile(f"{destino}/SKILL.md"):
-        raise ValueError("Esa skill no está instalada")
+        raise ValueError(t("Esa skill no está instalada"))
     borrar(destino)
     return {"ok": True, "quitada": nombre}
 
@@ -173,7 +176,7 @@ if __name__ == "__main__":
         elif accion == "quitar":
             r = quitar(sys.argv[2])
         else:
-            r = {"ok": False, "error": "Acción desconocida"}
+            r = {"ok": False, "error": t("Acción desconocida")}
     except (ValueError, OSError, tarfile.TarError) as e:
         r = {"ok": False, "error": str(e)[:120]}
     if accion != "listar" and r.get("ok"):

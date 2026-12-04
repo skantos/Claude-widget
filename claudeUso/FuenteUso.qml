@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import "I18n.js" as I18n
 import Quickshell.Io
 
 Item {
@@ -22,15 +23,15 @@ Item {
                 continue;
             let titulo;
             if (s.estado === "permiso")
-                titulo = "Claude necesita tu permiso" + (s.herramienta ? " · " + s.herramienta : "");
+                titulo = I18n.t("Claude necesita tu permiso") + (s.herramienta ? " · " + s.herramienta : "");
             else if (previos[s.pid] === "busy" && s.estado === "idle")
-                titulo = "Claude terminó";
+                titulo = I18n.t("Claude terminó");
             else
                 continue;
             Quickshell.execDetached(["bash", "-c",
-                'a=$(notify-send -a Claude -i "$1" -A default="Ir a la sesión" "$2" "$3"); '
+                'a=$(notify-send -a Claude -i "$1" -A default="$6" "$2" "$3"); '
                 + '[ "$a" = default ] && exec "$5" enfocar "$4"',
-                "_", root.icono, titulo, s.titulo + " · " + s.proyecto, s.ventana == null ? "" : String(s.ventana), root.accion]);
+                "_", root.icono, titulo, s.titulo + " · " + s.proyecto, s.ventana == null ? "" : String(s.ventana), root.accion, I18n.t("Ir a la sesión")]);
         }
         _previos = ahora;
     }
@@ -156,16 +157,20 @@ Item {
             procMod.running = true;
         }
     }
-    function fijarModelo(modelo, esfuerzo, rapido) {
-        _pendiente = ["python3", "-I", root.scriptModelo, "fijar", modelo || "", esfuerzo || "", rapido ? "1" : "0"];
+    // pares: ["model=opus", "effortLevel=high", ...]; cada clic cambia solo sus claves.
+    function fijarModelo(pares) { _encolar(["fijar"].concat(pares)); }
+    function guardarPerfil() { _encolar(["perfil-guardar"]); }
+    function quitarPerfil(nombre) { _encolar(["perfil-quitar", nombre]); }
+    // Matar una escritura a medias dejaría temporales: los clics rápidos se encolan en orden.
+    property var _cola: []
+    function _encolar(args) {
+        _cola = _cola.concat([["python3", "-I", root.scriptModelo].concat(args)]);
         if (!procMod.running)
-            _correrPendiente();
+            _siguiente();
     }
-    // Matar una escritura a medias dejaría temporales: los clics rápidos se encolan y gana el último.
-    property var _pendiente: null
-    function _correrPendiente() {
-        procMod.command = _pendiente;
-        _pendiente = null;
+    function _siguiente() {
+        procMod.command = _cola[0];
+        _cola = _cola.slice(1);
         procMod.running = true;
     }
 
@@ -184,7 +189,7 @@ Item {
                 }
             }
         }
-        onExited: if (root._pendiente) root._correrPendiente()
+        onExited: if (root._cola.length) root._siguiente()
     }
 
     // Cambios hechos desde /model en Claude Code también se reflejan.

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs.Common
 import qs.Widgets
 import Quickshell
+import "I18n.js" as I18n
 
 Item {
     id: root
@@ -34,7 +35,10 @@ Item {
     signal olvidarSkillsRes
     property string skillPorQuitar: ""
     property var modelo: ({})
-    signal fijarModelo(string modelo, string esfuerzo, bool rapido)
+    signal fijarModelo(var pares)
+    signal guardarPerfil
+    signal quitarPerfil(string nombre)
+    property string perfilPorQuitar: ""
 
     // Sólo los popouts reciben teclado; en el escritorio el campo de texto no serviría.
     property bool conTexto: false
@@ -51,7 +55,7 @@ Item {
     function hace(ms) {
         const min = Math.max(0, Math.floor((Date.now() - ms) / 60000));
         if (min >= 1440) return Math.floor(min / 1440) + " d";
-        return min < 1 ? "ahora" : min < 60 ? min + " min" : Math.floor(min / 60) + " h " + (min % 60) + " min";
+        return min < 1 ? I18n.t("ahora") : min < 60 ? min + " min" : Math.floor(min / 60) + " h " + (min % 60) + " min";
     }
 
     // Refresca los "hace X min" sin depender del sondeo.
@@ -71,6 +75,16 @@ Item {
         return String(n ?? 0);
     }
 
+    function usd(n) {
+        n = n ?? 0;
+        return n >= 100 ? Math.round(n).toString() : n.toFixed(2);
+    }
+
+    function esfuerzoTxt(e) {
+        const txt = ({ "": "auto", low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máx" })[e ?? ""];
+        return txt ? I18n.t(txt) : e;
+    }
+
     function colorPct(p) {
         if (p >= 90) return Theme.error;
         if (p >= 70) return "#E8B04A";
@@ -84,7 +98,7 @@ Item {
         const falta = min >= 1440 ? Math.floor(min / 1440) + " d " + Math.floor(min % 1440 / 60) + " h"
                     : min >= 60 ? Math.floor(min / 60) + " h " + (min % 60) + " min" : min + " min";
         const cuando = min >= 1440 ? d.toLocaleString(Qt.locale(), "ddd HH:mm") : d.toLocaleTimeString(Qt.locale(), "HH:mm");
-        return "reinicia " + cuando + " · en " + falta;
+        return I18n.t("reinicia %1 · en %2", cuando, falta);
     }
 
     component Barra: ColumnLayout {
@@ -126,6 +140,12 @@ Item {
         Text {
             text: root.reinicio(lim?.reset)
             color: Theme.surfaceVariantText
+            font.pixelSize: Theme.fontSizeSmall - 1
+        }
+        Text {
+            visible: !!lim?.agota
+            text: I18n.t("Al ritmo actual se agota a las %1", lim?.agota ? new Date(lim.agota).toLocaleTimeString(Qt.locale(), "HH:mm") : "")
+            color: root.colorPct(Math.max(70, lim?.pct ?? 0))
             font.pixelSize: Theme.fontSizeSmall - 1
         }
     }
@@ -255,7 +275,7 @@ Item {
             spacing: 6
 
             Repeater {
-                model: [{ t: "Uso", i: "monitoring" }, { t: "Sesiones", i: "forum" }, { t: "Historial", i: "history" }, { t: "Skills", i: "extension" }, { t: "Modelo", i: "psychology" }]
+                model: [{ t: I18n.t("Uso"), i: "monitoring" }, { t: I18n.t("Sesiones"), i: "forum" }, { t: I18n.t("Historial"), i: "history" }, { t: "Skills", i: "extension" }, { t: I18n.t("Modelo"), i: "psychology" }]
 
                 Rectangle {
                     id: tab
@@ -336,15 +356,15 @@ Item {
 
             ColumnLayout {
                 spacing: Theme.spacingM
-                Barra { titulo: "Sesión (5 h)"; lim: root.datos?.limites?.five_hour }
-                Barra { titulo: "Semana"; lim: root.datos?.limites?.seven_day }
-                Barra { titulo: "Semana · Opus"; lim: root.datos?.limites?.seven_day_opus }
+                Barra { titulo: I18n.t("Sesión (5 h)"); lim: root.datos?.limites?.five_hour }
+                Barra { titulo: I18n.t("Semana"); lim: root.datos?.limites?.seven_day }
+                Barra { titulo: I18n.t("Semana · Opus"); lim: root.datos?.limites?.seven_day_opus }
 
                 Text {
                     visible: !!root.datos?.limites?.error
                     text: root.datos?.limites?.viejo
-                        ? "Datos de las " + Qt.formatTime(new Date(root.datos.limites.hora * 1000), "HH:mm") + " · " + root.datos.limites.error
-                        : "Límites no disponibles: " + (root.datos?.limites?.error ?? "")
+                        ? I18n.t("Datos de las %1 · %2", Qt.formatTime(new Date(root.datos.limites.hora * 1000), "HH:mm"), root.datos.limites.error)
+                        : I18n.t("Límites no disponibles: %1", root.datos?.limites?.error ?? "")
                     color: root.datos?.limites?.viejo ? Theme.surfaceVariantText : Theme.error
                     font.pixelSize: Theme.fontSizeSmall - 1
                     wrapMode: Text.WordWrap
@@ -353,19 +373,30 @@ Item {
 
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.outlineVariant }
 
-                Text {
-                    text: "Claude Code · hoy en este PC"
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: Theme.fontSizeSmall - 1
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: I18n.t("Claude Code · hoy en este PC")
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: Theme.fontSizeSmall - 1
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        // Precio de API: con plan Pro/Max no se cobra, sirve para comparar proyectos y modelos.
+                        visible: (root.datos?.semana?.usd ?? 0) > 0
+                        text: "API ≈ US$ " + root.usd(root.datos?.hoy?.usd) + " · 7 d " + root.usd(root.datos?.semana?.usd)
+                        color: root.naranjaClaro
+                        font.pixelSize: Theme.fontSizeSmall - 1
+                    }
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Theme.spacingS
                     Dato { valor: root.fmt(root.datos?.hoy?.tok ?? 0); etiqueta: "tokens" }
-                    Dato { valor: root.fmt(root.datos?.hoy?.cache ?? 0); etiqueta: "caché" }
-                    Dato { valor: String(root.datos?.hoy?.msgs ?? 0); etiqueta: "respuestas" }
-                    Dato { valor: String(root.datos?.hoy?.sesiones ?? 0); etiqueta: "sesiones" }
+                    Dato { valor: root.fmt(root.datos?.hoy?.cache ?? 0); etiqueta: I18n.t("caché") }
+                    Dato { valor: String(root.datos?.hoy?.msgs ?? 0); etiqueta: I18n.t("respuestas") }
+                    Dato { valor: String(root.datos?.hoy?.sesiones ?? 0); etiqueta: I18n.t("sesiones") }
                 }
 
                 Item {
@@ -420,8 +451,8 @@ Item {
                 spacing: Theme.spacingS
 
                 Text {
-                    text: root.sesiones.length === 0 ? "Sin sesiones abiertas"
-                        : (root.permisos ? root.permisos + " pide permiso · " : "") + root.trabajando + " trabajando · " + root.pendientes + " esperándote"
+                    text: root.sesiones.length === 0 ? I18n.t("Sin sesiones abiertas")
+                        : (root.permisos ? I18n.t("%1 pide permiso · ", root.permisos) : "") + I18n.t("%1 trabajando · %2 esperándote", root.trabajando, root.pendientes)
                     color: Theme.surfaceVariantText
                     font.pixelSize: Theme.fontSizeSmall - 1
                 }
@@ -438,7 +469,7 @@ Item {
                         readonly property bool puedeAbrir: modelData.ventana !== null && modelData.ventana !== undefined
 
                         Layout.fillWidth: true
-                        implicitHeight: 48
+                        implicitHeight: modelData.modelo ? 60 : 48
                         radius: Theme.cornerRadius - 4
                         color: zona.containsMouse && puedeAbrir ? Qt.rgba(0.85, 0.47, 0.34, 0.22) : root.vidrio
                         border.width: ocupada || permiso ? 1 : 0
@@ -474,7 +505,7 @@ Item {
                                 Text {
                                     width: parent.width
                                     property int puntos: 0
-                                    text: (fila.ocupada ? "Trabajando" + ".".repeat(puntos + 1) : fila.permiso ? "Necesita permiso" + (fila.modelData.herramienta ? " · " + fila.modelData.herramienta : "") : fila.espera ? "Esperándote" : "Necesita tu atención")
+                                    text: (fila.ocupada ? I18n.t("Trabajando") + ".".repeat(puntos + 1) : fila.permiso ? I18n.t("Necesita permiso") + (fila.modelData.herramienta ? " · " + fila.modelData.herramienta : "") : fila.espera ? I18n.t("Esperándote") : I18n.t("Necesita tu atención"))
                                           + " · " + fila.modelData.proyecto + " · " + root.hace(fila.modelData.desde + 0 * root.ahora)
                                     color: fila.ocupada ? "#D97757" : fila.espera ? Theme.surfaceVariantText : "#E8B04A"
                                     font.pixelSize: Theme.fontSizeSmall - 2
@@ -485,6 +516,16 @@ Item {
                                         repeat: true
                                         onTriggered: parent.puntos = (parent.puntos + 1) % 3
                                     }
+                                }
+                                Text {
+                                    // Modelo y esfuerzo de su última respuesta: el de la pestaña Modelo solo rige para sesiones nuevas.
+                                    visible: !!fila.modelData.modelo
+                                    width: parent.width
+                                    text: (fila.modelData.modelo ?? "") + (fila.modelData.effort ? " · " + I18n.t("esfuerzo %1", root.esfuerzoTxt(fila.modelData.effort)) : "")
+                                          + (fila.modelData.rapido ? " · " + I18n.t("rápido") : "")
+                                    color: root.naranjaClaro
+                                    font.pixelSize: Theme.fontSizeSmall - 3
+                                    elide: Text.ElideRight
                                 }
                             }
 
@@ -513,7 +554,7 @@ Item {
                     Layout.fillWidth: true
                     DankIcon { name: "add_comment"; size: 16; color: root.naranja }
                     Text {
-                        text: "Nuevo chat"
+                        text: I18n.t("Nuevo chat")
                         color: Theme.surfaceText
                         font.pixelSize: Theme.fontSizeSmall
                         font.weight: Font.Medium
@@ -546,7 +587,7 @@ Item {
                         Text {
                             visible: !campo.text && !campo.activeFocus
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "¿Qué hacemos? (opcional) → elige proyecto"
+                            text: I18n.t("¿Qué hacemos? (opcional) → elige proyecto")
                             color: Theme.surfaceVariantText
                             font.pixelSize: Theme.fontSizeSmall - 1
                         }
@@ -621,7 +662,7 @@ Item {
                 spacing: 4
 
                 Text {
-                    text: (root.datos?.historial ?? []).length ? "Chats anteriores · clic para continuar" : "Sin chats anteriores"
+                    text: (root.datos?.historial ?? []).length ? I18n.t("Chats anteriores · clic para continuar") : I18n.t("Sin chats anteriores")
                     color: Theme.surfaceVariantText
                     font.pixelSize: Theme.fontSizeSmall - 1
                 }
@@ -654,7 +695,7 @@ Item {
                             }
                             Text {
                                 width: parent.width
-                                text: hfila.modelData.proyecto + " · hace " + root.hace(hfila.modelData.fecha + 0 * root.ahora)
+                                text: hfila.modelData.proyecto + " · " + I18n.t("hace %1", root.hace(hfila.modelData.fecha + 0 * root.ahora))
                                 color: root.naranjaClaro
                                 font.pixelSize: Theme.fontSizeSmall - 3
                                 elide: Text.ElideRight
@@ -688,7 +729,7 @@ Item {
                 readonly property var candidatos: root.skillsRes?.candidatos ?? null
 
                 Text {
-                    text: "Instala skills de Claude Code con el link de GitHub del repo o de su carpeta."
+                    text: I18n.t("Instala skills de Claude Code con el link de GitHub del repo o de su carpeta.")
                     color: Theme.surfaceVariantText
                     font.pixelSize: Theme.fontSizeSmall - 1
                     wrapMode: Text.WordWrap
@@ -718,7 +759,7 @@ Item {
                         Text {
                             visible: !campoSkill.text && !campoSkill.activeFocus && !popupSkill.visible
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Pega aquí el link de GitHub  ↵"
+                            text: I18n.t("Pega aquí el link de GitHub  ↵")
                             color: Theme.surfaceVariantText
                             font.pixelSize: Theme.fontSizeSmall - 1
                         }
@@ -773,7 +814,7 @@ Item {
                                 Text {
                                     visible: !campoPopup.text
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "Ctrl+V y Enter · Esc para cerrar"
+                                    text: I18n.t("Ctrl+V y Enter · Esc para cerrar")
                                     color: Theme.surfaceVariantText
                                     font.pixelSize: Theme.fontSizeSmall - 1
                                 }
@@ -801,7 +842,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            text: root.skillsOcupado ? "Instalando…" : campoSkill.text.trim() ? "Instalar" : "Pegar link e instalar"
+                            text: root.skillsOcupado ? I18n.t("Instalando…") : campoSkill.text.trim() ? I18n.t("Instalar") : I18n.t("Pegar link e instalar")
                             color: "white"
                             font.pixelSize: Theme.fontSizeSmall
                             font.weight: Font.Medium
@@ -824,8 +865,8 @@ Item {
                 Text {
                     visible: !!root.skillsRes && !pSkills.candidatos && !root.skillsOcupado
                     text: !root.skillsRes ? "" : root.skillsRes.ok === false ? root.skillsRes.error
-                        : root.skillsRes.instalada ? "✓ " + root.skillsRes.instalada + (root.skillsRes.actualizada ? " actualizada" : " instalada") + " · disponible en sesiones nuevas"
-                        : root.skillsRes.quitada ? "Quitada: " + root.skillsRes.quitada : ""
+                        : root.skillsRes.instalada ? "✓ " + I18n.t(root.skillsRes.actualizada ? "%1 actualizada" : "%1 instalada", root.skillsRes.instalada) + I18n.t(" · disponible en sesiones nuevas")
+                        : root.skillsRes.quitada ? I18n.t("Quitada: %1", root.skillsRes.quitada) : ""
                     color: root.skillsRes?.ok === false ? Theme.error : root.naranjaClaro
                     font.pixelSize: Theme.fontSizeSmall - 1
                     wrapMode: Text.WordWrap
@@ -836,8 +877,8 @@ Item {
                     Layout.fillWidth: true
                     Layout.topMargin: 2
                     Text {
-                        text: pSkills.candidatos ? "Este repo trae " + pSkills.candidatos.length + " skills · elige una"
-                            : root.skills.length ? "Instaladas (" + root.skills.length + ")" : "Aún no tienes skills instaladas"
+                        text: pSkills.candidatos ? I18n.t("Este repo trae %1 skills · elige una", pSkills.candidatos.length)
+                            : root.skills.length ? I18n.t("Instaladas (%1)", root.skills.length) : I18n.t("Aún no tienes skills instaladas")
                         color: Theme.surfaceText
                         font.pixelSize: Theme.fontSizeSmall - 1
                         font.weight: Font.Medium
@@ -845,7 +886,7 @@ Item {
                     }
                     Text {
                         visible: !!pSkills.candidatos
-                        text: "Cancelar"
+                        text: I18n.t("Cancelar")
                         color: root.naranjaClaro
                         font.pixelSize: Theme.fontSizeSmall - 1
                         MouseArea {
@@ -893,7 +934,7 @@ Item {
                             }
                             Text {
                                 width: parent.width
-                                text: sfila.confirmando ? "Clic de nuevo en el ícono para quitarla" : (sfila.modelData.descripcion || sfila.modelData.ruta || "")
+                                text: sfila.confirmando ? I18n.t("Clic de nuevo en el ícono para quitarla") : (sfila.modelData.descripcion || sfila.modelData.ruta || "")
                                 color: sfila.confirmando ? Theme.error : root.naranjaClaro
                                 font.pixelSize: Theme.fontSizeSmall - 3
                                 elide: Text.ElideRight
@@ -936,14 +977,24 @@ Item {
                 }
             }
 
+            // Con perfiles y permisos la vista pasa del alto del widget: se desplaza con la rueda.
+            Flickable {
+                id: flickModelo
+                clip: true
+                contentWidth: width
+                contentHeight: pModelo.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+
             ColumnLayout {
                 id: pModelo
+                width: flickModelo.width
                 spacing: 6
                 readonly property var m: root.modelo ?? ({})
                 readonly property var familias: m.familias ?? []
                 readonly property var familia: familias.find(f => f.m === m.familia) ?? null
                 readonly property string esfuerzo: m.effort ?? ""
                 readonly property bool rapido: m.fast ?? false
+                readonly property string permisos: m.permisos ?? ""
                 readonly property bool admite1m: familia?.ctx ?? false
 
                 // version vacía = alias (sigue a la última); si no, ID fijo como claude-opus-5.
@@ -953,12 +1004,23 @@ Item {
                     const base = version ? "claude-" + fam + "-" + version : fam;
                     return con1m && f?.ctx ? base + "[1m]" : base;
                 }
-                function fijar(modelo, esfuerzo, rapido) { root.fijarModelo(modelo, esfuerzo, rapido); }
-                function actual() { return m.model ?? ""; }
+                function modelo(valor) { root.fijarModelo(["model=" + valor]); }
                 function versionTxt(f, v) {
                     return (f.versiones.find(x => x.v === (v || f.versiones[0]?.v))?.t) ?? "";
                 }
-                readonly property string esfuerzoTxt: ({ "": "auto", low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máx" })[esfuerzo] ?? esfuerzo
+                function esfuerzoTxt(e) { return root.esfuerzoTxt(e); }
+                readonly property var modosPermiso: [{ v: "", t: I18n.t("Por defecto") }, { v: "acceptEdits", t: I18n.t("Aceptar ediciones") },
+                                                     { v: "plan", t: I18n.t("Plan") }, { v: "auto", t: I18n.t("Auto") }]
+                function perfilActivo(p) {
+                    return (p.model || "") === (m.model || "") && (p.effortLevel || "") === esfuerzo
+                        && !!p.fastMode === rapido && (p.defaultMode === undefined || (p.defaultMode || "") === permisos);
+                }
+                function aplicar(p) {
+                    const pares = ["model=" + (p.model || ""), "effortLevel=" + (p.effortLevel || ""), "fastMode=" + (p.fastMode ? 1 : 0)];
+                    if (p.defaultMode !== undefined)
+                        pares.push("defaultMode=" + (p.defaultMode || ""));
+                    root.fijarModelo(pares);
+                }
 
                 Rectangle {
                     Layout.fillWidth: true
@@ -979,18 +1041,20 @@ Item {
                             width: parent.width
                             text: (pModelo.familia ? pModelo.familia.t + " " + pModelo.versionTxt(pModelo.familia, pModelo.m.version)
                                    : pModelo.m.familia === "opusplan" ? "Opus Plan"
-                                   : pModelo.actual() || "Por defecto")
+                                   : pModelo.m.model || I18n.t("Por defecto"))
                                 + (pModelo.m.es1m ? " · 1M" : "")
-                                + " · esfuerzo " + pModelo.esfuerzoTxt
-                                + " · " + (pModelo.rapido ? "rápido" : "normal")
+                                + " · " + I18n.t("esfuerzo %1", pModelo.esfuerzoTxt(pModelo.esfuerzo))
+                                + " · " + I18n.t(pModelo.rapido ? "rápido" : "normal")
                             color: Theme.surfaceText
                             font.pixelSize: Theme.fontSizeSmall - 1
                             font.weight: Font.Medium
                             elide: Text.ElideRight
                         }
                         Text {
+                            readonly property var u: pModelo.m.enUso
                             width: parent.width
-                            text: "Última respuesta: " + (pModelo.m.enUso?.nombre ?? "—") + "  ·  para sesiones nuevas"
+                            text: I18n.t("Última respuesta: %1", u ? u.nombre + " · " + pModelo.esfuerzoTxt(u.effort) + (u.rapido ? " · " + I18n.t("rápido") : "") : "—")
+                                + "  ·  " + I18n.t("aplica a sesiones nuevas")
                             color: root.naranjaClaro
                             font.pixelSize: Theme.fontSizeSmall - 3
                             elide: Text.ElideRight
@@ -998,14 +1062,49 @@ Item {
                     }
                 }
 
-                Seccion { text: "Modelo" }
+                Seccion { text: I18n.t("Perfiles") }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: pModelo.m.perfiles ?? []
+                        Chip {
+                            required property var modelData
+                            readonly property bool borrando: root.perfilPorQuitar === modelData.nombre
+                            texto: borrando ? I18n.t("¿Quitar? ✕") : modelData.nombre
+                            sel: borrando || pModelo.perfilActivo(modelData)
+                            onClic: {
+                                if (borrando) {
+                                    root.perfilPorQuitar = "";
+                                    root.quitarPerfil(modelData.nombre);
+                                } else {
+                                    root.perfilPorQuitar = "";
+                                    pModelo.aplicar(modelData);
+                                }
+                            }
+                            // Clic derecho en un perfil propio pide confirmación para quitarlo.
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.RightButton
+                                enabled: modelData.propio
+                                onClicked: root.perfilPorQuitar = modelData.nombre
+                            }
+                        }
+                    }
+                    Chip {
+                        texto: I18n.t("+ Guardar actual")
+                        onClic: root.guardarPerfil()
+                    }
+                }
+
+                Seccion { text: I18n.t("Modelo") }
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
                     Chip {
-                        texto: "Por defecto"
-                        sel: !pModelo.actual()
-                        onClic: pModelo.fijar("", pModelo.esfuerzo, pModelo.rapido)
+                        texto: I18n.t("Por defecto")
+                        sel: !pModelo.m.model
+                        onClic: pModelo.modelo("")
                     }
                     Repeater {
                         model: pModelo.familias
@@ -1013,13 +1112,13 @@ Item {
                             required property var modelData
                             texto: modelData.t + " " + modelData.versiones[0].t
                             sel: pModelo.m.familia === modelData.m
-                            onClic: pModelo.fijar(pModelo.id(modelData.m, "", pModelo.m.es1m), pModelo.esfuerzo, pModelo.rapido)
+                            onClic: pModelo.modelo(pModelo.id(modelData.m, "", pModelo.m.es1m))
                         }
                     }
                     Chip {
                         texto: "Opus Plan"
                         sel: pModelo.m.familia === "opusplan"
-                        onClic: pModelo.fijar("opusplan", pModelo.esfuerzo, pModelo.rapido)
+                        onClic: pModelo.modelo("opusplan")
                     }
                 }
 
@@ -1027,14 +1126,14 @@ Item {
                     Layout.fillWidth: true
                     visible: !!pModelo.familia
                     spacing: 6
-                    Seccion { text: "Versión" }
+                    Seccion { text: I18n.t("Versión") }
                     Flow {
                         Layout.fillWidth: true
                         spacing: 6
                         Chip {
-                            texto: "Última"
+                            texto: I18n.t("Última")
                             sel: !pModelo.m.version
-                            onClic: pModelo.fijar(pModelo.id(pModelo.familia.m, "", pModelo.m.es1m), pModelo.esfuerzo, pModelo.rapido)
+                            onClic: pModelo.modelo(pModelo.id(pModelo.familia.m, "", pModelo.m.es1m))
                         }
                         Repeater {
                             model: pModelo.familia?.versiones ?? []
@@ -1042,7 +1141,7 @@ Item {
                                 required property var modelData
                                 texto: modelData.t
                                 sel: pModelo.m.version === modelData.v
-                                onClic: pModelo.fijar(pModelo.id(pModelo.familia.m, modelData.v, pModelo.m.es1m), pModelo.esfuerzo, pModelo.rapido)
+                                onClic: pModelo.modelo(pModelo.id(pModelo.familia.m, modelData.v, pModelo.m.es1m))
                             }
                         }
                     }
@@ -1051,34 +1150,34 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    Seccion { text: "Contexto" }
+                    Seccion { text: I18n.t("Contexto") }
                     Chip {
-                        texto: "Estándar"
+                        texto: I18n.t("Estándar")
                         activo: pModelo.admite1m
                         sel: pModelo.admite1m && !pModelo.m.es1m
-                        onClic: pModelo.fijar(pModelo.id(pModelo.familia.m, pModelo.m.version, false), pModelo.esfuerzo, pModelo.rapido)
+                        onClic: pModelo.modelo(pModelo.id(pModelo.familia.m, pModelo.m.version, false))
                     }
                     Chip {
                         texto: "1M"
                         activo: pModelo.admite1m
                         sel: pModelo.admite1m && pModelo.m.es1m
-                        onClic: pModelo.fijar(pModelo.id(pModelo.familia.m, pModelo.m.version, true), pModelo.esfuerzo, pModelo.rapido)
+                        onClic: pModelo.modelo(pModelo.id(pModelo.familia.m, pModelo.m.version, true))
                     }
                     Item { Layout.fillWidth: true }
                 }
 
-                Seccion { text: "Esfuerzo" }
+                Seccion { text: I18n.t("Esfuerzo") }
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
                     Repeater {
-                        model: [{ e: "", t: "Auto" }, { e: "low", t: "Bajo" }, { e: "medium", t: "Medio" },
-                                { e: "high", t: "Alto" }, { e: "xhigh", t: "Muy alto" }, { e: "max", t: "Máx" }]
+                        model: [{ e: "", t: I18n.t("Auto") }, { e: "low", t: I18n.t("Bajo") }, { e: "medium", t: I18n.t("Medio") },
+                                { e: "high", t: I18n.t("Alto") }, { e: "xhigh", t: I18n.t("Muy alto") }, { e: "max", t: I18n.t("Máx") }]
                         Chip {
                             required property var modelData
                             texto: modelData.t
                             sel: pModelo.esfuerzo === modelData.e
-                            onClic: pModelo.fijar(pModelo.actual(), modelData.e, pModelo.rapido)
+                            onClic: root.fijarModelo(["effortLevel=" + modelData.e])
                         }
                     }
                 }
@@ -1086,21 +1185,35 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    Seccion { text: "Modo" }
+                    Seccion { text: I18n.t("Velocidad") }
                     Chip {
-                        texto: "Normal"
+                        texto: I18n.t("Normal")
                         sel: !pModelo.rapido
-                        onClic: pModelo.fijar(pModelo.actual(), pModelo.esfuerzo, false)
+                        onClic: root.fijarModelo(["fastMode=0"])
                     }
                     Chip {
-                        texto: "Rápido"
+                        texto: I18n.t("Rápido")
                         sel: pModelo.rapido
-                        onClic: pModelo.fijar(pModelo.actual(), pModelo.esfuerzo, true)
+                        onClic: root.fijarModelo(["fastMode=1"])
                     }
                     Item { Layout.fillWidth: true }
                 }
 
-                Item { Layout.fillHeight: true }
+                Seccion { text: I18n.t("Permisos") }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: pModelo.modosPermiso
+                        Chip {
+                            required property var modelData
+                            texto: modelData.t
+                            sel: pModelo.permisos === modelData.v
+                            onClic: root.fijarModelo(["defaultMode=" + modelData.v])
+                        }
+                    }
+                }
+            }
             }
         }
     }
