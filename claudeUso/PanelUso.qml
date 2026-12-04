@@ -54,7 +54,9 @@ Item {
     }
 
     function fmt(n) {
-        if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+        // Un decimal sólo bajo 10: "51M" cabe en la columna, "51.0M" no.
+        if (n >= 1e9) return (n / 1e9).toFixed(n < 1e10 ? 1 : 0) + "B";
+        if (n >= 1e6) return (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + "M";
         if (n >= 1e3) return Math.round(n / 1e3) + "k";
         return String(n ?? 0);
     }
@@ -122,13 +124,19 @@ Item {
         property string valor
         property string etiqueta
         spacing: 0
+        // Ancho base igual para todas: si no, RowLayout reparte según el largo de cada número.
         Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.minimumWidth: 0
         Text {
             text: valor
             color: Theme.surfaceText
             font.pixelSize: Theme.fontSizeXLarge
             font.weight: Font.Bold
-            Layout.alignment: Qt.AlignHCenter
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Theme.fontSizeMedium
+            horizontalAlignment: Text.AlignHCenter
+            Layout.fillWidth: true
         }
         Text {
             text: etiqueta
@@ -301,6 +309,7 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    spacing: Theme.spacingS
                     Dato { valor: root.fmt(root.datos?.hoy?.tok ?? 0); etiqueta: "tokens" }
                     Dato { valor: root.fmt(root.datos?.hoy?.cache ?? 0); etiqueta: "caché" }
                     Dato { valor: String(root.datos?.hoy?.msgs ?? 0); etiqueta: "respuestas" }
