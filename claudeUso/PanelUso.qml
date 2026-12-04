@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.Common
 import qs.Widgets
+import Quickshell
 
 Item {
     id: root
@@ -656,15 +657,16 @@ Item {
                 }
 
                 Rectangle {
-                    visible: root.conTexto
+                    id: cajaSkill
                     Layout.fillWidth: true
                     implicitHeight: 34
                     radius: 10
                     color: root.vidrio
                     border.width: 1
-                    border.color: campoSkill.activeFocus ? root.naranja : Qt.rgba(0.85, 0.47, 0.34, 0.3)
+                    border.color: campoSkill.activeFocus || popupSkill.visible ? root.naranja : Qt.rgba(0.85, 0.47, 0.34, 0.3)
                     TextInput {
                         id: campoSkill
+                        readOnly: !root.conTexto
                         anchors.fill: parent
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
@@ -675,11 +677,68 @@ Item {
                         clip: true
                         onAccepted: if (text.trim()) { root.instalarSkill(text.trim(), ""); text = ""; }
                         Text {
-                            visible: !campoSkill.text && !campoSkill.activeFocus
+                            visible: !campoSkill.text && !campoSkill.activeFocus && !popupSkill.visible
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "github.com/usuario/repo  ↵"
+                            text: "Pega aquí el link de GitHub  ↵"
                             color: Theme.surfaceVariantText
                             font.pixelSize: Theme.fontSizeSmall - 1
+                        }
+                    }
+
+                    // El widget de escritorio no recibe teclado (DMS solo se lo da al moverlo):
+                    // un popup con foco propio hace de campo de texto encima de la caja.
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !root.conTexto
+                        cursorShape: Qt.IBeamCursor
+                        onClicked: popupSkill.visible = true
+                    }
+
+                    PopupWindow {
+                        id: popupSkill
+                        anchor.item: cajaSkill
+                        anchor.rect.x: 0
+                        anchor.rect.y: 0
+                        implicitWidth: cajaSkill.width
+                        implicitHeight: cajaSkill.height
+                        grabFocus: true
+                        color: "transparent"
+                        visible: false
+                        onVisibleChanged: if (visible) { campoPopup.text = campoSkill.text; campoPopup.forceActiveFocus(); }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 10
+                            color: Qt.rgba(0.12, 0.10, 0.09, 1)
+                            border.width: 1
+                            border.color: root.naranja
+                            TextInput {
+                                id: campoPopup
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                verticalAlignment: TextInput.AlignVCenter
+                                color: Theme.surfaceText
+                                selectionColor: root.naranja
+                                font.pixelSize: Theme.fontSizeSmall
+                                clip: true
+                                focus: true
+                                onTextChanged: campoSkill.text = text
+                                onAccepted: {
+                                    if (text.trim())
+                                        root.instalarSkill(text.trim(), "");
+                                    campoSkill.text = "";
+                                    popupSkill.visible = false;
+                                }
+                                Keys.onEscapePressed: popupSkill.visible = false
+                                Text {
+                                    visible: !campoPopup.text
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "Ctrl+V y Enter · Esc para cerrar"
+                                    color: Theme.surfaceVariantText
+                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                }
+                            }
                         }
                     }
                 }
@@ -758,7 +817,7 @@ Item {
                     }
                 }
 
-                ListView {
+                DankListView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     // En el popout de la barra el alto sale del contenido: sin esto la lista mediría 0.
