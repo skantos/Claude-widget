@@ -13,10 +13,13 @@ os.makedirs(CACHE, exist_ok=True)
 
 def limites():
     ruta = f"{CACHE}/limites.json"
-    # Endpoint no documentado: no golpearlo en cada refresco del widget.
-    if os.path.exists(ruta) and time.time() - os.path.getmtime(ruta) < 120:
+    previo = {}
+    if os.path.exists(ruta):
         with open(ruta) as f:
-            return json.load(f)
+            previo = json.load(f)
+        # Endpoint no documentado y con rate limit: tras un error, esperar más antes de reintentar.
+        if time.time() - os.path.getmtime(ruta) < previo.get("espera", 120):
+            return previo
     try:
         with open(CRED) as f:
             oauth = json.load(f)["claudeAiOauth"]
@@ -25,18 +28,34 @@ def limites():
             headers={"Authorization": "Bearer " + oauth["accessToken"],
                      "anthropic-beta": "oauth-2025-04-20", "User-Agent": "claude-uso-widget"})
         d = json.loads(urllib.request.urlopen(req, timeout=8).read())
-        out = {"plan": oauth.get("subscriptionType", "?"), "ok": True}
+        out = {"plan": oauth.get("subscriptionType", "?"), "ok": True, "hora": int(time.time())}
         for k in ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"):
             v = d.get(k)
             if v:
                 out[k] = {"pct": v.get("utilization_precise", v.get("utilization", 0)), "reset": v.get("resets_at")}
-    except FileNotFoundError:
-        out = {"ok": False, "error": "Inicia sesión en Claude Code (claude → /login)"}
-    except urllib.error.HTTPError as e:
-        # Claude Code renueva el token al usarse; renovarlo aquí rotaría el refresh token y lo desloguearía.
-        out = {"ok": False, "error": "Abre Claude Code para renovar la sesión" if e.code == 401 else f"HTTP {e.code}"}
     except Exception as e:
-        out = {"ok": False, "error": str(e)[:80]}
+        espera = min(previo.get("espera", 120) * 2, 1800) if previo.get("error") else 300
+        if isinstance(e, FileNotFoundError):
+            error = "Inicia sesión en Claude Code (claude → /login)"
+        elif isinstance(e, urllib.error.HTTPError) and e.code == 401:
+            # Claude Code renueva el token al usarse; renovarlo aquí rotaría el refresh token y lo desloguearía.
+            error = "Abre Claude Code para renovar la sesión"
+        elif isinstance(e, urllib.error.HTTPError) and e.code == 429:
+            error = "Demasiadas consultas, reintento en unos minutos"
+            try:
+                espera = max(espera, int(e.headers.get("Retry-After", 0)))
+            except ValueError:
+                pass
+        elif isinstance(e, urllib.error.HTTPError):
+            error = f"HTTP {e.code}"
+        else:
+            error = str(e)[:80]
+        # Mostrar los últimos valores buenos (marcados como viejos) antes que nada.
+        out = {**previo, "error": error, "espera": espera} if previo.get("five_hour") else {"ok": False, "error": error, "espera": espera}
+        if previo.get("five_hour"):
+            out["ok"] = True
+            out["viejo"] = True
+            out["hora"] = previo.get("hora") or int(os.path.getmtime(ruta))
     with open(ruta, "w") as f:
         json.dump(out, f)
     return out

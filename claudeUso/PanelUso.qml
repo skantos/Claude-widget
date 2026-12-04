@@ -281,9 +281,11 @@ Item {
                 Barra { titulo: "Semana · Opus"; lim: root.datos?.limites?.seven_day_opus }
 
                 Text {
-                    visible: root.datos?.limites?.ok === false
-                    text: "Límites no disponibles: " + (root.datos?.limites?.error ?? "")
-                    color: Theme.error
+                    visible: !!root.datos?.limites?.error
+                    text: root.datos?.limites?.viejo
+                        ? "Datos de las " + Qt.formatTime(new Date(root.datos.limites.hora * 1000), "HH:mm") + " · " + root.datos.limites.error
+                        : "Límites no disponibles: " + (root.datos?.limites?.error ?? "")
+                    color: root.datos?.limites?.viejo ? Theme.surfaceVariantText : Theme.error
                     font.pixelSize: Theme.fontSizeSmall - 1
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
