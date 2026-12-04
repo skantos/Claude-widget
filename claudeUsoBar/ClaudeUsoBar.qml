@@ -79,6 +79,8 @@ PluginComponent {
             onInstalarSkill: (link, ruta) => fuente.instalarSkill(link, ruta)
             onQuitarSkill: nombre => fuente.quitarSkill(nombre)
             onOlvidarSkillsRes: fuente.olvidarSkillsRes()
+            modelo: fuente.modelo
+            onFijarModelo: (m, e) => fuente.fijarModelo(m, e)
             onRefrescar: fuente.refrescar()
             onAbrir: s => {
                 root.closePopout();

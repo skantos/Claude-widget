@@ -147,5 +147,58 @@ Item {
         onExited: root.skillsOcupado = false
     }
 
-    Component.onCompleted: cargarSkills()
+    property var modelo: ({})
+    readonly property string scriptModelo: Qt.resolvedUrl("modelo.py").toString().replace("file://", "")
+
+    function cargarModelo() {
+        if (!procMod.running) {
+            procMod.command = ["python3", "-I", root.scriptModelo, "leer"];
+            procMod.running = true;
+        }
+    }
+    function fijarModelo(modelo, esfuerzo) {
+        // Se ve al instante; si falla, la próxima lectura lo corrige.
+        root.modelo = { model: modelo || null, effort: esfuerzo || null };
+        _pendiente = ["python3", "-I", root.scriptModelo, "fijar", modelo || "", esfuerzo || ""];
+        if (!procMod.running)
+            _correrPendiente();
+    }
+    // Matar una escritura a medias dejaría temporales: los clics rápidos se encolan y gana el último.
+    property var _pendiente: null
+    function _correrPendiente() {
+        procMod.command = _pendiente;
+        _pendiente = null;
+        procMod.running = true;
+    }
+
+    Process {
+        id: procMod
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const r = JSON.parse(text);
+                    if (r.error)
+                        console.warn("claudeUso modelo:", r.error);
+                    else
+                        root.modelo = r;
+                } catch (e) {
+                    console.warn("claudeUso modelo:", e, text);
+                }
+            }
+        }
+        onExited: if (root._pendiente) root._correrPendiente()
+    }
+
+    // Cambios hechos desde /model en Claude Code también se reflejan.
+    Timer {
+        interval: 15000
+        running: true
+        repeat: true
+        onTriggered: root.cargarModelo()
+    }
+
+    Component.onCompleted: {
+        cargarSkills();
+        cargarModelo();
+    }
 }
