@@ -1,0 +1,12 @@
+{
+    "id": "claudeUsoBar",
+    "name": "Claude · Uso (barra)",
+    "description": "Límites de Claude en la barra con panel de detalle",
+    "version": "1.0.0",
+    "author": "skantos",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./ClaudeUsoBar.qml",
+    "icon": "monitoring",
+    "permissions": ["settings_read", "settings_write"]
+}

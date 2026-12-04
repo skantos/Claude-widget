@@ -1,0 +1,623 @@
+import QtQuick
+import QtQuick.Layouts
+import qs.Common
+import qs.Widgets
+
+Item {
+    id: root
+
+    // En el popout de la barra el fondo de DMS es casi transparente y sobre ventanas no se lee.
+    property bool opaco: false
+    Rectangle {
+        visible: root.opaco
+        anchors.fill: parent
+        anchors.margins: -Theme.spacingS
+        radius: Theme.cornerRadius
+        color: Qt.rgba(0.08, 0.07, 0.07, 0.94)
+        border.width: 1
+        border.color: Qt.rgba(0.85, 0.47, 0.34, 0.35)
+    }
+
+    property var datos: null
+    property bool cargando: false
+    property var sesiones: []
+    signal refrescar
+    signal abrir(var sesion)
+    signal nuevo(string ruta, string prompt)
+    signal retomar(var sesion)
+
+    // Sólo los popouts reciben teclado; en el escritorio el campo de texto no serviría.
+    property bool conTexto: false
+    property int pestana: 0
+    readonly property int trabajando: sesiones.filter(s => s.estado === "busy").length
+    readonly property int permisos: sesiones.filter(s => s.estado === "permiso").length
+    readonly property int pendientes: sesiones.length - trabajando - permisos
+    implicitHeight: contenido.implicitHeight + (Theme.spacingM + 4) * 2
+
+    readonly property color naranja: "#D97757"
+    readonly property color naranjaClaro: "#EBA287"
+    readonly property color vidrio: Qt.rgba(0.85, 0.47, 0.34, 0.10)
+
+    function hace(ms) {
+        const min = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+        if (min >= 1440) return Math.floor(min / 1440) + " d";
+        return min < 1 ? "ahora" : min < 60 ? min + " min" : Math.floor(min / 60) + " h " + (min % 60) + " min";
+    }
+
+    // Refresca los "hace X min" sin depender del sondeo.
+    property real ahora: Date.now()
+    Timer {
+        interval: 15000
+        running: true
+        repeat: true
+        onTriggered: root.ahora = Date.now()
+    }
+
+    function fmt(n) {
+        if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+        if (n >= 1e3) return Math.round(n / 1e3) + "k";
+        return String(n ?? 0);
+    }
+
+    function colorPct(p) {
+        if (p >= 90) return Theme.error;
+        if (p >= 70) return "#E8B04A";
+        return root.naranja;
+    }
+
+    function reinicio(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        const min = Math.max(0, Math.round((d - new Date()) / 60000));
+        const falta = min >= 1440 ? Math.floor(min / 1440) + " d " + Math.floor(min % 1440 / 60) + " h"
+                    : min >= 60 ? Math.floor(min / 60) + " h " + (min % 60) + " min" : min + " min";
+        const cuando = min >= 1440 ? d.toLocaleString(Qt.locale(), "ddd HH:mm") : d.toLocaleTimeString(Qt.locale(), "HH:mm");
+        return "reinicia " + cuando + " · en " + falta;
+    }
+
+    component Barra: ColumnLayout {
+        property string titulo
+        property var lim
+        spacing: 4
+        Layout.fillWidth: true
+        visible: !!lim
+
+        RowLayout {
+            Layout.fillWidth: true
+            Text {
+                text: titulo
+                color: Theme.surfaceText
+                font.pixelSize: Theme.fontSizeSmall
+                font.weight: Font.Medium
+                Layout.fillWidth: true
+            }
+            Text {
+                text: lim ? Math.round(lim.pct) + "%" : ""
+                color: root.colorPct(lim?.pct ?? 0)
+                font.pixelSize: Theme.fontSizeLarge
+                font.weight: Font.Bold
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            height: 8
+            radius: 4
+            color: Qt.rgba(1, 1, 1, 0.08)
+            Rectangle {
+                width: parent.width * Math.min(1, (lim?.pct ?? 0) / 100)
+                height: parent.height
+                radius: 4
+                color: root.colorPct(lim?.pct ?? 0)
+                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+            }
+        }
+        Text {
+            text: root.reinicio(lim?.reset)
+            color: Theme.surfaceVariantText
+            font.pixelSize: Theme.fontSizeSmall - 1
+        }
+    }
+
+    component Dato: ColumnLayout {
+        property string valor
+        property string etiqueta
+        spacing: 0
+        Layout.fillWidth: true
+        Text {
+            text: valor
+            color: Theme.surfaceText
+            font.pixelSize: Theme.fontSizeXLarge
+            font.weight: Font.Bold
+            Layout.alignment: Qt.AlignHCenter
+        }
+        Text {
+            text: etiqueta
+            color: Theme.surfaceVariantText
+            font.pixelSize: Theme.fontSizeSmall - 1
+            Layout.alignment: Qt.AlignHCenter
+        }
+    }
+
+    ColumnLayout {
+        id: contenido
+        anchors.fill: parent
+        anchors.margins: Theme.spacingM + 4
+        spacing: Theme.spacingM
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Mascota {
+                alto: 22
+                activo: root.sesiones.some(s => s.estado === "busy")
+                color: root.naranja
+            }
+            Text {
+                text: "Claude"
+                color: Theme.surfaceText
+                font.pixelSize: Theme.fontSizeLarge
+                font.weight: Font.Bold
+            }
+            Rectangle {
+                visible: !!root.datos?.limites?.plan
+                radius: 6
+                color: root.naranja
+                implicitWidth: planTxt.implicitWidth + 12
+                implicitHeight: planTxt.implicitHeight + 4
+                Text {
+                    id: planTxt
+                    anchors.centerIn: parent
+                    text: (root.datos?.limites?.plan ?? "").toUpperCase()
+                    color: Theme.surfaceContainer
+                    font.pixelSize: Theme.fontSizeSmall - 2
+                    font.weight: Font.Bold
+                }
+            }
+            Item { Layout.fillWidth: true }
+            Text {
+                text: root.cargando ? "…" : (root.datos?.actualizado ?? "")
+                color: Theme.surfaceVariantText
+                font.pixelSize: Theme.fontSizeSmall - 1
+            }
+            DankIcon {
+                name: "refresh"
+                size: 18
+                color: refrescoArea.containsMouse ? root.naranja : Theme.surfaceVariantText
+                MouseArea {
+                    id: refrescoArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.refrescar()
+                }
+            }
+        }
+
+        Row {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Repeater {
+                model: [{ t: "Uso", i: "monitoring" }, { t: "Sesiones", i: "forum" }, { t: "Historial", i: "history" }]
+
+                Rectangle {
+                    id: tab
+                    required property var modelData
+                    required property int index
+                    readonly property bool sel: root.pestana === index
+                    readonly property bool esSes: index === 1
+                    width: tabFila.implicitWidth + 20
+                    height: 30
+                    radius: 15
+                    color: sel ? root.naranja : tabZona.containsMouse ? Qt.rgba(0.85, 0.47, 0.34, 0.2) : root.vidrio
+                    border.width: 1
+                    border.color: Qt.rgba(0.85, 0.47, 0.34, sel ? 1 : 0.35)
+                    Behavior on color { ColorAnimation { duration: 150 } }
+
+                    Row {
+                        id: tabFila
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Mascota {
+                            visible: tab.esSes && (root.trabajando > 0 || root.permisos > 0)
+                            alerta: root.permisos > 0
+                            alto: 18
+                            activo: true
+                            color: tab.sel ? "white" : root.naranja
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        DankIcon {
+                            visible: !(tab.esSes && (root.trabajando > 0 || root.permisos > 0))
+                            name: tab.modelData.i
+                            size: 14
+                            color: tab.sel ? "white" : root.naranjaClaro
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: tab.modelData.t
+                            color: tab.sel ? "white" : root.naranjaClaro
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.weight: Font.Medium
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Rectangle {
+                            visible: tab.esSes && root.sesiones.length > 0
+                            width: Math.max(16, cuenta.implicitWidth + 8)
+                            height: 16
+                            radius: 8
+                            color: tab.sel ? "white" : root.naranja
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text {
+                                id: cuenta
+                                anchors.centerIn: parent
+                                text: root.sesiones.length
+                                color: tab.sel ? root.naranja : "white"
+                                font.pixelSize: Theme.fontSizeSmall - 2
+                                font.weight: Font.Bold
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: tabZona
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.pestana = tab.index
+                    }
+                }
+            }
+        }
+
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: root.pestana
+
+            ColumnLayout {
+                spacing: Theme.spacingM
+                Barra { titulo: "Sesión (5 h)"; lim: root.datos?.limites?.five_hour }
+                Barra { titulo: "Semana"; lim: root.datos?.limites?.seven_day }
+                Barra { titulo: "Semana · Opus"; lim: root.datos?.limites?.seven_day_opus }
+
+                Text {
+                    visible: root.datos?.limites?.ok === false
+                    text: "Límites no disponibles: " + (root.datos?.limites?.error ?? "")
+                    color: Theme.error
+                    font.pixelSize: Theme.fontSizeSmall - 1
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.outlineVariant }
+
+                Text {
+                    text: "Claude Code · hoy en este PC"
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: Theme.fontSizeSmall - 1
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Dato { valor: root.fmt(root.datos?.hoy?.tok ?? 0); etiqueta: "tokens" }
+                    Dato { valor: root.fmt(root.datos?.hoy?.cache ?? 0); etiqueta: "caché" }
+                    Dato { valor: String(root.datos?.hoy?.msgs ?? 0); etiqueta: "respuestas" }
+                    Dato { valor: String(root.datos?.hoy?.sesiones ?? 0); etiqueta: "sesiones" }
+                }
+
+                Item {
+                    id: grafico
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 70
+                    readonly property var serie: root.datos?.dias ?? []
+                    readonly property real maximo: Math.max(1, ...serie.map(d => d.tok))
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.bottomMargin: 16
+                        spacing: 6
+                        Repeater {
+                            model: grafico.serie
+                            Item {
+                                required property var modelData
+                                required property int index
+                                width: (grafico.width - 6 * (grafico.serie.length - 1)) / Math.max(1, grafico.serie.length)
+                                height: parent.height
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: Math.max(2, parent.height * modelData.tok / grafico.maximo)
+                                    radius: 3
+                                    color: index === grafico.serie.length - 1 ? root.naranja : Qt.rgba(0.85, 0.47, 0.34, 0.35)
+                                }
+                                Text {
+                                    anchors.top: parent.bottom
+                                    anchors.topMargin: 2
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: new Date(modelData.fecha + "T12:00").toLocaleDateString(Qt.locale(), "ddd").slice(0, 2)
+                                    color: Theme.surfaceVariantText
+                                    font.pixelSize: Theme.fontSizeSmall - 2
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    visible: (root.datos?.proyectos ?? []).length > 0
+                    text: (root.datos?.proyectos ?? []).map(p => p[0] + " " + root.fmt(p[1])).join("  ·  ")
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: Theme.fontSizeSmall - 1
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+            }
+
+            ColumnLayout {
+                spacing: Theme.spacingS
+
+                Text {
+                    text: root.sesiones.length === 0 ? "Sin sesiones abiertas"
+                        : (root.permisos ? root.permisos + " pide permiso · " : "") + root.trabajando + " trabajando · " + root.pendientes + " esperándote"
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: Theme.fontSizeSmall - 1
+                }
+
+                Repeater {
+                    model: root.sesiones
+
+                    Rectangle {
+                        id: fila
+                        required property var modelData
+                        readonly property bool ocupada: modelData.estado === "busy"
+                        readonly property bool espera: modelData.estado === "idle"
+                        readonly property bool permiso: modelData.estado === "permiso"
+                        readonly property bool puedeAbrir: modelData.ventana !== null && modelData.ventana !== undefined
+
+                        Layout.fillWidth: true
+                        implicitHeight: 48
+                        radius: Theme.cornerRadius - 4
+                        color: zona.containsMouse && puedeAbrir ? Qt.rgba(0.85, 0.47, 0.34, 0.22) : root.vidrio
+                        border.width: ocupada || permiso ? 1 : 0
+                        border.color: permiso ? "#E8B04A" : Qt.rgba(0.85, 0.47, 0.34, 0.6)
+                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                        Row {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 10
+
+                            Mascota {
+                            alto: 27
+                                anchors.verticalCenter: parent.verticalCenter
+                                activo: fila.ocupada
+                                alerta: fila.permiso
+                                color: fila.ocupada || !fila.espera ? "#D97757" : Theme.surfaceVariantText
+                            }
+
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 70 - 46
+                                spacing: 2
+                                Text {
+                                    width: parent.width
+                                    text: fila.modelData.titulo
+                                    color: Theme.surfaceText
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    width: parent.width
+                                    property int puntos: 0
+                                    text: (fila.ocupada ? "Trabajando" + ".".repeat(puntos + 1) : fila.permiso ? "Necesita permiso" + (fila.modelData.herramienta ? " · " + fila.modelData.herramienta : "") : fila.espera ? "Esperándote" : "Necesita tu atención")
+                                          + " · " + fila.modelData.proyecto + " · " + root.hace(fila.modelData.desde + 0 * root.ahora)
+                                    color: fila.ocupada ? "#D97757" : fila.espera ? Theme.surfaceVariantText : "#E8B04A"
+                                    font.pixelSize: Theme.fontSizeSmall - 2
+                                    elide: Text.ElideRight
+                                    Timer {
+                                        interval: 450
+                                        running: fila.ocupada
+                                        repeat: true
+                                        onTriggered: parent.puntos = (parent.puntos + 1) % 3
+                                    }
+                                }
+                            }
+
+                            DankIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: fila.puedeAbrir ? "open_in_new" : "terminal"
+                                size: 16
+                                color: zona.containsMouse && fila.puedeAbrir ? root.naranja : Theme.surfaceVariantText
+                            }
+                        }
+
+                        MouseArea {
+                            id: zona
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: fila.puedeAbrir ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: if (fila.puedeAbrir) root.abrir(fila.modelData)
+                        }
+                    }
+                }
+
+
+                Item { Layout.preferredHeight: 4 }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    DankIcon { name: "add_comment"; size: 16; color: root.naranja }
+                    Text {
+                        text: "Nuevo chat"
+                        color: Theme.surfaceText
+                        font.pixelSize: Theme.fontSizeSmall
+                        font.weight: Font.Medium
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Rectangle {
+                    visible: root.conTexto
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    radius: 10
+                    color: root.vidrio
+                    border.width: 1
+                    border.color: campo.activeFocus ? root.naranja : Qt.rgba(0.85, 0.47, 0.34, 0.3)
+                    TextInput {
+                        id: campo
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: Theme.surfaceText
+                        selectionColor: root.naranja
+                        font.pixelSize: Theme.fontSizeSmall
+                        clip: true
+                        onAccepted: {
+                            const p = root.datos?.proyectos_recientes?.[0];
+                            if (p) { root.nuevo(p.ruta, text); text = ""; }
+                        }
+                        Text {
+                            visible: !campo.text && !campo.activeFocus
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "¿Qué hacemos? (opcional) → elige proyecto"
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall - 1
+                        }
+                    }
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: root.datos?.proyectos_recientes ?? []
+                        Rectangle {
+                            id: chip
+                            required property var modelData
+                            width: chipFila.implicitWidth + 16
+                            height: 28
+                            radius: 14
+                            color: chipZona.containsMouse ? root.naranja : root.vidrio
+                            border.width: 1
+                            border.color: Qt.rgba(0.85, 0.47, 0.34, chipZona.containsMouse ? 1 : 0.35)
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Row {
+                                id: chipFila
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Rectangle {
+                                    visible: chip.modelData.activo
+                                    width: 6; height: 6; radius: 3
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: chipZona.containsMouse ? "white" : root.naranja
+                                }
+                                Text {
+                                    visible: (chip.modelData.cambios ?? 0) > 0
+                                    text: "±" + chip.modelData.cambios
+                                    color: chipZona.containsMouse ? "white" : "#E8B04A"
+                                    font.pixelSize: Theme.fontSizeSmall - 2
+                                    font.weight: Font.Bold
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: chip.modelData.nombre
+                                    color: chipZona.containsMouse ? "white" : root.naranjaClaro
+                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                    font.weight: Font.Medium
+                                }
+                                DankIcon {
+                                    name: "add"
+                                    size: 14
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: chipZona.containsMouse ? "white" : root.naranjaClaro
+                                }
+                            }
+                            MouseArea {
+                                id: chipZona
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.nuevo(chip.modelData.ruta, root.conTexto ? campo.text : "");
+                                    campo.text = "";
+                                }
+                            }
+                        }
+                    }
+                }
+
+
+                Item { Layout.fillHeight: true }
+            }
+
+            ColumnLayout {
+                spacing: 4
+
+                Text {
+                    text: (root.datos?.historial ?? []).length ? "Chats anteriores · clic para continuar" : "Sin chats anteriores"
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: Theme.fontSizeSmall - 1
+                }
+
+                Repeater {
+                    model: (root.datos?.historial ?? []).slice(0, root.conTexto ? 8 : 6)
+
+                    Rectangle {
+                        id: hfila
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: 40
+                        radius: 10
+                        color: hzona.containsMouse ? Qt.rgba(0.85, 0.47, 0.34, 0.22) : root.vidrio
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Column {
+                            anchors.left: parent.left
+                            anchors.right: hicono.left
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 1
+                            Text {
+                                width: parent.width
+                                text: hfila.modelData.titulo
+                                color: Theme.surfaceText
+                                font.pixelSize: Theme.fontSizeSmall - 1
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                text: hfila.modelData.proyecto + " · hace " + root.hace(hfila.modelData.fecha + 0 * root.ahora)
+                                color: root.naranjaClaro
+                                font.pixelSize: Theme.fontSizeSmall - 3
+                                elide: Text.ElideRight
+                            }
+                        }
+                        DankIcon {
+                            id: hicono
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: "play_arrow"
+                            size: 18
+                            color: hzona.containsMouse ? root.naranja : Theme.surfaceVariantText
+                        }
+                        MouseArea {
+                            id: hzona
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.retomar(hfila.modelData)
+                        }
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+            }
+        }
+    }
+}

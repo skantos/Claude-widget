@@ -1,0 +1,13 @@
+{
+    "id": "claudeLanzador",
+    "name": "Claude · Nuevo chat",
+    "description": "c <proyecto> <instrucción>: abre Claude Code en ese proyecto",
+    "version": "1.0.0",
+    "author": "skantos",
+    "icon": "smart_toy",
+    "type": "launcher",
+    "capabilities": ["command-execution"],
+    "component": "./ClaudeLanzador.qml",
+    "trigger": "c ",
+    "permissions": ["settings_read"]
+}

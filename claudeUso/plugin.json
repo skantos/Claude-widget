@@ -1,0 +1,13 @@
+{
+    "id": "claudeUso",
+    "name": "Claude · Uso",
+    "description": "Límites del plan (5 h / semana) y uso local de Claude Code",
+    "version": "1.0.0",
+    "author": "skantos",
+    "type": "desktop",
+    "capabilities": ["desktop-widget"],
+    "component": "./ClaudeUso.qml",
+    "icon": "monitoring",
+    "requires_dms": ">=1.2.0",
+    "permissions": ["settings_read", "settings_write"]
+}
