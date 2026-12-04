@@ -25,6 +25,13 @@ Item {
     signal abrir(var sesion)
     signal nuevo(string ruta, string prompt)
     signal retomar(var sesion)
+    property var skills: []
+    property var skillsRes: null
+    property bool skillsOcupado: false
+    signal instalarSkill(string link, string ruta)
+    signal quitarSkill(string nombre)
+    signal olvidarSkillsRes
+    property string skillPorQuitar: ""
 
     // Sólo los popouts reciben teclado; en el escritorio el campo de texto no serviría.
     property bool conTexto: false
@@ -208,7 +215,7 @@ Item {
             spacing: 6
 
             Repeater {
-                model: [{ t: "Uso", i: "monitoring" }, { t: "Sesiones", i: "forum" }, { t: "Historial", i: "history" }]
+                model: [{ t: "Uso", i: "monitoring" }, { t: "Sesiones", i: "forum" }, { t: "Historial", i: "history" }, { t: "Skills", i: "extension" }]
 
                 Rectangle {
                     id: tab
@@ -245,6 +252,8 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
+                            // Con cuatro pestañas no caben todos los nombres en el ancho del widget.
+                            visible: tab.sel || root.width > 430
                             text: tab.modelData.t
                             color: tab.sel ? "white" : root.naranjaClaro
                             font.pixelSize: Theme.fontSizeSmall
@@ -631,6 +640,202 @@ Item {
                 }
 
                 Item { Layout.fillHeight: true }
+            }
+
+            ColumnLayout {
+                id: pSkills
+                spacing: 6
+                readonly property var candidatos: root.skillsRes?.candidatos ?? null
+
+                Text {
+                    text: "Instala skills de Claude Code con el link de GitHub del repo o de su carpeta."
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: Theme.fontSizeSmall - 1
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                Rectangle {
+                    visible: root.conTexto
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    radius: 10
+                    color: root.vidrio
+                    border.width: 1
+                    border.color: campoSkill.activeFocus ? root.naranja : Qt.rgba(0.85, 0.47, 0.34, 0.3)
+                    TextInput {
+                        id: campoSkill
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: Theme.surfaceText
+                        selectionColor: root.naranja
+                        font.pixelSize: Theme.fontSizeSmall
+                        clip: true
+                        onAccepted: if (text.trim()) { root.instalarSkill(text.trim(), ""); text = ""; }
+                        Text {
+                            visible: !campoSkill.text && !campoSkill.activeFocus
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "github.com/usuario/repo  ↵"
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: Theme.fontSizeSmall - 1
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    radius: 10
+                    opacity: root.skillsOcupado ? 0.6 : 1
+                    color: botonSkill.containsMouse && !root.skillsOcupado ? root.naranja : Qt.rgba(0.85, 0.47, 0.34, 0.25)
+                    border.width: 1
+                    border.color: root.naranja
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        DankIcon {
+                            name: root.skillsOcupado ? "hourglass_top" : campoSkill.text.trim() ? "download" : "content_paste"
+                            size: 16
+                            color: "white"
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: root.skillsOcupado ? "Instalando…" : campoSkill.text.trim() ? "Instalar" : "Pegar link e instalar"
+                            color: "white"
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.weight: Font.Medium
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                    MouseArea {
+                        id: botonSkill
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        enabled: !root.skillsOcupado
+                        onClicked: {
+                            root.instalarSkill(campoSkill.text.trim(), "");
+                            campoSkill.text = "";
+                        }
+                    }
+                }
+
+                Text {
+                    visible: !!root.skillsRes && !pSkills.candidatos && !root.skillsOcupado
+                    text: !root.skillsRes ? "" : root.skillsRes.ok === false ? root.skillsRes.error
+                        : root.skillsRes.instalada ? "✓ " + root.skillsRes.instalada + (root.skillsRes.actualizada ? " actualizada" : " instalada") + " · disponible en sesiones nuevas"
+                        : root.skillsRes.quitada ? "Quitada: " + root.skillsRes.quitada : ""
+                    color: root.skillsRes?.ok === false ? Theme.error : root.naranjaClaro
+                    font.pixelSize: Theme.fontSizeSmall - 1
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 2
+                    Text {
+                        text: pSkills.candidatos ? "Este repo trae " + pSkills.candidatos.length + " skills · elige una"
+                            : root.skills.length ? "Instaladas (" + root.skills.length + ")" : "Aún no tienes skills instaladas"
+                        color: Theme.surfaceText
+                        font.pixelSize: Theme.fontSizeSmall - 1
+                        font.weight: Font.Medium
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        visible: !!pSkills.candidatos
+                        text: "Cancelar"
+                        color: root.naranjaClaro
+                        font.pixelSize: Theme.fontSizeSmall - 1
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.olvidarSkillsRes()
+                        }
+                    }
+                }
+
+                ListView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    // En el popout de la barra el alto sale del contenido: sin esto la lista mediría 0.
+                    Layout.preferredHeight: Math.min(contentHeight, 280)
+                    clip: true
+                    spacing: 4
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: pSkills.candidatos ?? root.skills
+
+                    delegate: Rectangle {
+                        id: sfila
+                        required property var modelData
+                        readonly property bool esCandidato: !!pSkills.candidatos
+                        readonly property bool confirmando: !esCandidato && root.skillPorQuitar === modelData.nombre
+                        width: ListView.view.width
+                        height: 40
+                        radius: 10
+                        color: confirmando ? Qt.rgba(0.9, 0.3, 0.3, 0.2) : szona.containsMouse && esCandidato ? Qt.rgba(0.85, 0.47, 0.34, 0.22) : root.vidrio
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Column {
+                            anchors.left: parent.left
+                            anchors.right: sicono.left
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 1
+                            Text {
+                                width: parent.width
+                                text: sfila.modelData.nombre
+                                color: Theme.surfaceText
+                                font.pixelSize: Theme.fontSizeSmall - 1
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                text: sfila.confirmando ? "Clic de nuevo en el ícono para quitarla" : (sfila.modelData.descripcion || sfila.modelData.ruta || "")
+                                color: sfila.confirmando ? Theme.error : root.naranjaClaro
+                                font.pixelSize: Theme.fontSizeSmall - 3
+                                elide: Text.ElideRight
+                            }
+                        }
+                        MouseArea {
+                            id: szona
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: sfila.esCandidato && !root.skillsOcupado
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.instalarSkill(root.skillsRes.link, sfila.modelData.ruta)
+                        }
+                        DankIcon {
+                            id: sicono
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: sfila.esCandidato ? "download" : "delete"
+                            size: 18
+                            color: sfila.confirmando ? Theme.error : borrar.containsMouse || szona.containsMouse ? root.naranja : Theme.surfaceVariantText
+                            MouseArea {
+                                id: borrar
+                                anchors.fill: parent
+                                anchors.margins: -6
+                                hoverEnabled: true
+                                visible: !sfila.esCandidato
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (sfila.confirmando) {
+                                        root.skillPorQuitar = "";
+                                        root.quitarSkill(sfila.modelData.nombre);
+                                    } else {
+                                        root.skillPorQuitar = sfila.modelData.nombre;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

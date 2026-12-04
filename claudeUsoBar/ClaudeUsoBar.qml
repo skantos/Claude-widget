@@ -73,6 +73,12 @@ PluginComponent {
             datos: fuente.datos
             cargando: fuente.cargando
             sesiones: fuente.sesiones
+            skills: fuente.skills
+            skillsRes: fuente.skillsRes
+            skillsOcupado: fuente.skillsOcupado
+            onInstalarSkill: (link, ruta) => fuente.instalarSkill(link, ruta)
+            onQuitarSkill: nombre => fuente.quitarSkill(nombre)
+            onOlvidarSkillsRes: fuente.olvidarSkillsRes()
             onRefrescar: fuente.refrescar()
             onAbrir: s => {
                 root.closePopout();

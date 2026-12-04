@@ -44,6 +44,7 @@ Item {
             cargando = true;
             proc.running = true;
         }
+        cargarSkills();
     }
 
     function enfocar(sesion) {
@@ -108,4 +109,43 @@ Item {
         triggeredOnStart: true
         onTriggered: root.refrescar()
     }
+
+    property var skills: []
+    property var skillsRes: null
+    property bool skillsOcupado: false
+    readonly property string scriptSkills: Qt.resolvedUrl("skills.py").toString().replace("file://", "")
+
+    function skillsCorrer(args) {
+        if (procSk.running)
+            return;
+        skillsOcupado = args[0] !== "listar";
+        procSk.command = ["python3", "-I", root.scriptSkills].concat(args);
+        procSk.running = true;
+    }
+    function cargarSkills() { skillsCorrer(["listar"]); }
+    // Sin link se usa el portapapeles: el widget de escritorio no recibe teclado.
+    function instalarSkill(link, ruta) { skillsCorrer(["instalar", link || "--portapapeles", ruta || ""]); }
+    function quitarSkill(nombre) { skillsCorrer(["quitar", nombre]); }
+    function olvidarSkillsRes() { skillsRes = null; }
+
+    Process {
+        id: procSk
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const r = JSON.parse(text);
+                    if (r.skills)
+                        root.skills = r.skills;
+                    if (procSk.command[3] !== "listar")
+                        root.skillsRes = r;
+                } catch (e) {
+                    console.warn("claudeUso skills:", e, text);
+                }
+                root.skillsOcupado = false;
+            }
+        }
+        onExited: root.skillsOcupado = false
+    }
+
+    Component.onCompleted: cargarSkills()
 }

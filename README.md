@@ -12,6 +12,7 @@ Widget de escritorio y de barra para [DankMaterialShell](https://github.com/Aven
 - **Sesiones:** cada sesión de Claude Code abierta, con su estado (trabajando, esperándote o pidiendo permiso). Un clic enfoca su ventana.
 - **Notificaciones** cuando una sesión termina o pide permiso, con un botón para ir a ella.
 - **Historial:** retoma sesiones recientes (`claude --resume`).
+- **Skills:** instala skills de Claude Code pegando el link de GitHub del repo o de su carpeta (`github.com/usuario/repo/tree/main/skills/x`). Si el repo trae varias, eliges cuál. También lista y quita las instaladas.
 - **Nuevo chat:** abre Claude Code en uno de tus proyectos recientes, desde el widget o desde el lanzador de DMS (`c <proyecto> <instrucción>`).
 
 Incluye tres plugins:
@@ -84,7 +85,7 @@ env = CLAUDE_USO_TERMINAL,kitty
 
 Desktop and bar widget for [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) showing your Claude plan usage and your open Claude Code sessions. **Unofficial**, not affiliated with Anthropic. The UI is in Spanish for now.
 
-**Features:** 5-hour and weekly plan limits, daily/weekly token stats, live Claude Code sessions with status (working / waiting / needs permission), notifications, resume recent sessions, and start a new chat in a recent project (also from the DMS launcher: `c <project> <prompt>`).
+**Features:** install Claude Code skills by pasting a GitHub link (repo or folder), 5-hour and weekly plan limits, daily/weekly token stats, live Claude Code sessions with status (working / waiting / needs permission), notifications, resume recent sessions, and start a new chat in a recent project (also from the DMS launcher: `c <project> <prompt>`).
 
 **Requirements:** DankMaterialShell ≥ 1.2 on niri or Hyprland, Claude Code logged in with a Pro/Max plan, `python3`, `jq`, `notify-send`.
 
