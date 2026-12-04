@@ -35,7 +35,9 @@ fi
 mkdir -p "$DMS" "$CLAUDE"
 for p in "${PLUGINS[@]}"; do
     if [ -e "$DMS/$p" ] && [ ! -L "$DMS/$p" ]; then
-        mv "$DMS/$p" "$DMS/$p.bak.$(date +%s)"
+        # Fuera de plugins/: DMS cargaría el respaldo como un plugin duplicado.
+        mkdir -p "$DMS/../plugins-respaldo"
+        mv "$DMS/$p" "$DMS/../plugins-respaldo/$p.$(date +%s)"
     fi
     rm -f "$DMS/$p"
     if [ "${1:-}" = "--copy" ]; then cp -r "$REPO/$p" "$DMS/$p"; else ln -s "$REPO/$p" "$DMS/$p"; fi
