@@ -156,10 +156,8 @@ Item {
             procMod.running = true;
         }
     }
-    function fijarModelo(modelo, esfuerzo) {
-        // Se ve al instante; si falla, la próxima lectura lo corrige.
-        root.modelo = { model: modelo || null, effort: esfuerzo || null };
-        _pendiente = ["python3", "-I", root.scriptModelo, "fijar", modelo || "", esfuerzo || ""];
+    function fijarModelo(modelo, esfuerzo, rapido) {
+        _pendiente = ["python3", "-I", root.scriptModelo, "fijar", modelo || "", esfuerzo || "", rapido ? "1" : "0"];
         if (!procMod.running)
             _correrPendiente();
     }

@@ -13,6 +13,7 @@ Widget de escritorio y de barra para [DankMaterialShell](https://github.com/Aven
 - **Notificaciones** cuando una sesión termina o pide permiso, con un botón para ir a ella.
 - **Historial:** retoma sesiones recientes (`claude --resume`).
 - **Skills:** instala skills de Claude Code pegando el link de GitHub del repo o de su carpeta (`github.com/usuario/repo/tree/main/skills/x`). Si el repo trae varias, eliges cuál. También lista y quita las instaladas.
+- **Modelo:** elige el modelo por defecto de Claude Code (Opus, Sonnet, Haiku, Fable u Opus Plan), su versión (la última o una fija: 5.5, 5, 4.8…), contexto de 1M, esfuerzo y modo rápido. Muestra el modelo de la última respuesta.
 - **Nuevo chat:** abre Claude Code en uno de tus proyectos recientes, desde el widget o desde el lanzador de DMS (`c <proyecto> <instrucción>`).
 
 Incluye tres plugins:

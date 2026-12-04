@@ -34,7 +34,7 @@ Item {
     signal olvidarSkillsRes
     property string skillPorQuitar: ""
     property var modelo: ({})
-    signal fijarModelo(string modelo, string esfuerzo)
+    signal fijarModelo(string modelo, string esfuerzo, bool rapido)
 
     // Sólo los popouts reciben teclado; en el escritorio el campo de texto no serviría.
     property bool conTexto: false
@@ -939,71 +939,132 @@ Item {
             ColumnLayout {
                 id: pModelo
                 spacing: 6
-                readonly property string actual: root.modelo?.model ?? ""
-                readonly property bool es1m: actual.endsWith("[1m]")
-                readonly property string base: actual.replace("[1m]", "")
-                readonly property string esfuerzo: root.modelo?.effort ?? ""
-                readonly property var familias: [
-                    { m: "", t: "Por defecto", d: "El que recomiende Claude Code para tu plan", ctx: false },
-                    { m: "opus", t: "Opus", d: "El más capaz, para tareas largas y difíciles", ctx: true },
-                    { m: "sonnet", t: "Sonnet", d: "Equilibrio entre capacidad y velocidad", ctx: true },
-                    { m: "haiku", t: "Haiku", d: "El más rápido y barato", ctx: false },
-                    { m: "fable", t: "Fable", d: "La familia más nueva", ctx: true },
-                    { m: "opusplan", t: "Opus Plan", d: "Opus para planificar, Sonnet para ejecutar", ctx: false }
-                ]
-                readonly property var familia: familias.find(f => f.m === base) ?? null
+                readonly property var m: root.modelo ?? ({})
+                readonly property var familias: m.familias ?? []
+                readonly property var familia: familias.find(f => f.m === m.familia) ?? null
+                readonly property string esfuerzo: m.effort ?? ""
+                readonly property bool rapido: m.fast ?? false
                 readonly property bool admite1m: familia?.ctx ?? false
 
-                function fijar(base, con1m, esfuerzo) {
-                    const f = familias.find(x => x.m === base);
-                    root.fijarModelo(base && con1m && f?.ctx ? base + "[1m]" : base, esfuerzo);
+                // version vacía = alias (sigue a la última); si no, ID fijo como claude-opus-5.
+                function id(fam, version, con1m) {
+                    if (!fam) return "";
+                    const f = familias.find(x => x.m === fam);
+                    const base = version ? "claude-" + fam + "-" + version : fam;
+                    return con1m && f?.ctx ? base + "[1m]" : base;
                 }
+                function fijar(modelo, esfuerzo, rapido) { root.fijarModelo(modelo, esfuerzo, rapido); }
+                function actual() { return m.model ?? ""; }
+                function versionTxt(f, v) {
+                    return (f.versiones.find(x => x.v === (v || f.versiones[0]?.v))?.t) ?? "";
+                }
+                readonly property string esfuerzoTxt: ({ "": "auto", low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máx" })[esfuerzo] ?? esfuerzo
 
-                Text {
-                    text: "Modelo por defecto de Claude Code. Aplica a las sesiones nuevas; en una abierta usa /model."
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: Theme.fontSizeSmall - 1
-                    wrapMode: Text.WordWrap
+                Rectangle {
                     Layout.fillWidth: true
+                    implicitHeight: resumen.implicitHeight + 14
+                    radius: 10
+                    color: root.vidrio
+                    border.width: 1
+                    border.color: Qt.rgba(0.85, 0.47, 0.34, 0.35)
+                    Column {
+                        id: resumen
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 1
+                        Text {
+                            width: parent.width
+                            text: (pModelo.familia ? pModelo.familia.t + " " + pModelo.versionTxt(pModelo.familia, pModelo.m.version)
+                                   : pModelo.m.familia === "opusplan" ? "Opus Plan"
+                                   : pModelo.actual() || "Por defecto")
+                                + (pModelo.m.es1m ? " · 1M" : "")
+                                + " · esfuerzo " + pModelo.esfuerzoTxt
+                                + " · " + (pModelo.rapido ? "rápido" : "normal")
+                            color: Theme.surfaceText
+                            font.pixelSize: Theme.fontSizeSmall - 1
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            width: parent.width
+                            text: "Última respuesta: " + (pModelo.m.enUso?.nombre ?? "—") + "  ·  para sesiones nuevas"
+                            color: root.naranjaClaro
+                            font.pixelSize: Theme.fontSizeSmall - 3
+                            elide: Text.ElideRight
+                        }
+                    }
                 }
 
                 Seccion { text: "Modelo" }
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
+                    Chip {
+                        texto: "Por defecto"
+                        sel: !pModelo.actual()
+                        onClic: pModelo.fijar("", pModelo.esfuerzo, pModelo.rapido)
+                    }
                     Repeater {
                         model: pModelo.familias
                         Chip {
                             required property var modelData
-                            texto: modelData.t
-                            sel: !!pModelo.familia && pModelo.familia.m === modelData.m
-                            onClic: pModelo.fijar(modelData.m, pModelo.es1m, pModelo.esfuerzo)
+                            texto: modelData.t + " " + modelData.versiones[0].t
+                            sel: pModelo.m.familia === modelData.m
+                            onClic: pModelo.fijar(pModelo.id(modelData.m, "", pModelo.m.es1m), pModelo.esfuerzo, pModelo.rapido)
+                        }
+                    }
+                    Chip {
+                        texto: "Opus Plan"
+                        sel: pModelo.m.familia === "opusplan"
+                        onClic: pModelo.fijar("opusplan", pModelo.esfuerzo, pModelo.rapido)
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !!pModelo.familia
+                    spacing: 6
+                    Seccion { text: "Versión" }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Chip {
+                            texto: "Última"
+                            sel: !pModelo.m.version
+                            onClic: pModelo.fijar(pModelo.id(pModelo.familia.m, "", pModelo.m.es1m), pModelo.esfuerzo, pModelo.rapido)
+                        }
+                        Repeater {
+                            model: pModelo.familia?.versiones ?? []
+                            Chip {
+                                required property var modelData
+                                texto: modelData.t
+                                sel: pModelo.m.version === modelData.v
+                                onClic: pModelo.fijar(pModelo.id(pModelo.familia.m, modelData.v, pModelo.m.es1m), pModelo.esfuerzo, pModelo.rapido)
+                            }
                         }
                     }
                 }
-                Text {
-                    text: pModelo.familia ? pModelo.familia.d : "Personalizado: " + pModelo.actual
-                    color: root.naranjaClaro
-                    font.pixelSize: Theme.fontSizeSmall - 2
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                }
 
-                Seccion { text: "Contexto" }
-                Row {
+                RowLayout {
+                    Layout.fillWidth: true
                     spacing: 6
+                    Seccion { text: "Contexto" }
                     Chip {
                         texto: "Estándar"
                         activo: pModelo.admite1m
-                        sel: pModelo.admite1m && !pModelo.es1m
-                        onClic: pModelo.fijar(pModelo.base, false, pModelo.esfuerzo)
+                        sel: pModelo.admite1m && !pModelo.m.es1m
+                        onClic: pModelo.fijar(pModelo.id(pModelo.familia.m, pModelo.m.version, false), pModelo.esfuerzo, pModelo.rapido)
                     }
                     Chip {
-                        texto: "1M tokens"
+                        texto: "1M"
                         activo: pModelo.admite1m
-                        sel: pModelo.admite1m && pModelo.es1m
-                        onClic: pModelo.fijar(pModelo.base, true, pModelo.esfuerzo)
+                        sel: pModelo.admite1m && pModelo.m.es1m
+                        onClic: pModelo.fijar(pModelo.id(pModelo.familia.m, pModelo.m.version, true), pModelo.esfuerzo, pModelo.rapido)
                     }
+                    Item { Layout.fillWidth: true }
                 }
 
                 Seccion { text: "Esfuerzo" }
@@ -1017,18 +1078,26 @@ Item {
                             required property var modelData
                             texto: modelData.t
                             sel: pModelo.esfuerzo === modelData.e
-                            // Un modelo personalizado se conserva tal cual al cambiar sólo el esfuerzo.
-                            onClic: root.fijarModelo(pModelo.actual, modelData.e)
+                            onClic: pModelo.fijar(pModelo.actual(), modelData.e, pModelo.rapido)
                         }
                     }
                 }
 
-                Text {
-                    text: "settings.json · model: " + (pModelo.actual || "—") + " · effortLevel: " + (pModelo.esfuerzo || "—")
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: Theme.fontSizeSmall - 3
-                    elide: Text.ElideRight
+                RowLayout {
                     Layout.fillWidth: true
+                    spacing: 6
+                    Seccion { text: "Modo" }
+                    Chip {
+                        texto: "Normal"
+                        sel: !pModelo.rapido
+                        onClic: pModelo.fijar(pModelo.actual(), pModelo.esfuerzo, false)
+                    }
+                    Chip {
+                        texto: "Rápido"
+                        sel: pModelo.rapido
+                        onClic: pModelo.fijar(pModelo.actual(), pModelo.esfuerzo, true)
+                    }
+                    Item { Layout.fillWidth: true }
                 }
 
                 Item { Layout.fillHeight: true }
